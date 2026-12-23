@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipCut — YouTube Video Trimmer</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- Top Header -->
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon32.png" alt="ClipCut" class="brand-icon" width="24" height="24" />
+        <div>
+          <h1 class="brand-name">ClipCut</h1>
+          <span class="brand-sub">YouTube Trimmer</span>
+        </div>
+      </div>
+      <button id="engineStatusBtn" class="status-pill status-checking" type="button" title="Click to check local trimming engine">
+        <span class="status-dot"></span>
+        <span id="engineStatusText">Checking…</span>
+      </button>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="trim" role="tab" aria-selected="true" type="button">Trim</button>
+      <button class="tab" data-tab="history" role="tab" aria-selected="false" type="button">
+        History <span id="historyCount" class="badge hidden">0</span>
+      </button>
+      <button class="tab" data-tab="settings" role="tab" aria-selected="false" type="button">Settings</button>
+    </nav>
+
+    <!-- Offline Banner -->
+    <div id="offlineBanner" class="banner banner-warn hidden">
+      <div class="banner-body">
+        <strong>Local engine offline</strong>
+        <p>Run <code>start-backend.bat</code> (Windows) or <code>./start-backend.sh</code> (Mac/Linux) to enable video trimming.</p>
+      </div>
+      <button id="retryHealthBtn" class="btn-ghost-sm" type="button">Retry</button>
+    </div>
+
+    <!-- Deps Warning Banner -->
+    <div id="depsBanner" class="banner banner-warn hidden">
+      <div class="banner-body">
+        <strong>Missing tool</strong>
+        <p id="depsBannerText">Install yt-dlp and ffmpeg (see README.md).</p>
+      </div>
+    </div>
+
+    <!-- Main: Trim Tab -->
+    <main id="tab-trim" class="tab-panel active">
+      <!-- URL Input Card -->
+      <section class="card">
+        <div class="label-row">
+          <label for="urlInput" class="field-label">YouTube Video Link</label>
+          <button id="useTabBtn" class="link-btn" type="button">Use active tab</button>
+        </div>
+        <div class="input-group">
+          <input
+            id="urlInput"
+            type="url"
+            placeholder="https://www.youtube.com/watch?v=..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="fetchBtn" class="btn-secondary" type="button">Load</button>
+        </div>
+        <p id="urlError" class="field-error hidden"></p>
+      </section>
+
+      <!-- Video Preview Card -->
+      <section id="videoCard" class="card video-card hidden">
+        <img id="videoThumb" class="video-thumb" alt="Video thumbnail" />
+        <div class="video-meta">
+          <div id="videoTitle" class="video-title">—</div>
+          <div class="video-sub">
+            <span id="videoChannel">—</span>
+            <span class="dot-sep">•</span>
+            <span id="videoDuration">00:00</span>
+          </div>
+          <button id="previewClipBtn" class="link-btn small" type="button">↗ Preview at start time</button>
+        </div>
+      </section>
+
+      <!-- Trim Range Card -->
+      <section class="card">
+        <div class="label-row">
+          <span class="field-label">Trim Range</span>
+          <span id="clipLengthBadge" class="clip-badge">Clip: 00:30</span>
+        </div>
+
+        <!-- Dual-handle visual range scrubber -->
+        <div class="timeline-wrap">
+          <div class="timeline-track">
+            <div id="timelineFill" class="timeline-fill"></div>
+          </div>
+          <input id="rangeStart" class="range-input" type="range" min="0" max="600" step="1" value="0" aria-label="Start time slider" />
+          <input id="rangeEnd" class="range-input" type="range" min="0" max="600" step="1" value="30" aria-label="End time slider" />
+        </div>
+        <div class="timeline-ticks">
+          <span>00:00</span>
+          <span id="timelineMidTick">—</span>
+          <span id="timelineMaxTick">—</span>
+        </div>
+
+        <!-- Timestamp Inputs -->
+        <div class="time-grid">
+          <div class="time-box">
+            <div class="time-box-head">
+              <label for="startInput">Start</label>
+              <button id="setStartNowBtn" class="mini-btn" type="button" title="Grab current playback time from active YouTube tab">Current</button>
+            </div>
+            <input id="startInput" type="text" value="00:00" placeholder="MM:SS" spellcheck="false" />
+          </div>
+          <div class="time-arrow">→</div>
+          <div class="time-box">
+            <div class="time-box-head">
+              <label for="endInput">End</label>
+              <button id="setEndNowBtn" class="mini-btn" type="button" title="Grab current playback time from active YouTube tab">Current</button>
+            </div>
+            <input id="endInput" type="text" value="00:30" placeholder="MM:SS" spellcheck="false" />
+          </div>
+        </div>
+        <p class="hint">Supports <code>MM:SS</code>, <code>HH:MM:SS</code>, or raw seconds (e.g. <code>95</code>).</p>
+        <p id="timeError" class="field-error hidden"></p>
+      </section>
+
+      <!-- Export Options Card -->
+      <section class="card">
+        <div class="options-grid">
+          <div>
+            <label for="formatSelect" class="field-label">Format</label>
+            <select id="formatSelect">
+              <option value="mp4" selected>MP4 (Video)</option>
+              <option value="mp3">MP3 (Audio Only)</option>
+            </select>
+          </div>
+          <div id="qualityGroup">
+            <label for="qualitySelect" class="field-label">Quality</label>
+            <select id="qualitySelect">
+              <option value="best">Best Available</option>
+              <option value="1080">1080p HD</option>
+              <option value="720" selected>720p HD</option>
+              <option value="480">480p SD</option>
+              <option value="360">360p</option>
+            </select>
+          </div>
+          <div>
+            <label for="modeSelect" class="field-label">Cut Mode</label>
+            <select id="modeSelect">
+              <option value="accurate" selected>Accurate (Exact)</option>
+              <option value="fast">Fast (Instant)</option>
+            </select>
+          </div>
+        </div>
+        <div class="filename-row">
+          <label for="filenameInput" class="field-label">Custom Filename <span class="opt">(optional)</span></label>
+          <input id="filenameInput" type="text" placeholder="my-highlight-clip" spellcheck="false" />
+        </div>
+      </section>
+
+      <!-- Progress Card -->
+      <section id="progressCard" class="card progress-card hidden">
+        <div class="progress-head">
+          <span id="progressStatus" class="progress-status">Preparing…</span>
+          <span id="progressPct" class="progress-pct">0%</span>
+        </div>
+        <div class="progress-bar">
+          <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="progress-foot">
+          <span id="progressMeta" class="progress-meta">Working locally with yt-dlp + ffmpeg</span>
+          <button id="cancelJobBtn" class="link-btn danger" type="button">Cancel</button>
+        </div>
+      </section>
+
+      <!-- Toast / Error Box -->
+      <div id="actionMessage" class="action-msg hidden"></div>
+
+      <!-- Primary CTA -->
+      <button id="trimBtn" class="btn-primary" type="button">
+        <span class="btn-icon">✂</span>
+        <span id="trimBtnLabel">Trim &amp; Download Clip</span>
+      </button>
+    </main>
+
+    <!-- History Tab -->
+    <section id="tab-history" class="tab-panel">
+      <div class="panel-head">
+        <span class="field-label">Recent Trimmed Clips</span>
+        <button id="clearHistoryBtn" class="link-btn danger" type="button">Clear all</button>
+      </div>
+      <div id="historyList" class="history-list"></div>
+      <div id="historyEmpty" class="empty-state">
+        <div class="empty-icon">🎬</div>
+        <p>No clips trimmed yet.</p>
+        <span>Paste a YouTube link on the Trim tab to get started.</span>
+      </div>
+    </section>
+
+    <!-- Settings Tab -->
+    <section id="tab-settings" class="tab-panel">
+      <section class="card">
+        <label for="backendUrlInput" class="field-label">Local Backend Server URL</label>
+        <div class="input-group">
+          <input id="backendUrlInput" type="url" value="http://127.0.0.1:8765" spellcheck="false" />
+          <button id="saveSettingsBtn" class="btn-secondary" type="button">Save</button>
+        </div>
+        <p class="hint">Default: <code>http://127.0.0.1:8765</code>. Must match the port where <code>backend/server.py</code> is running.</p>
+      </section>
+
+      <section class="card setup-card">
+        <h2 class="setup-title">How ClipCut Works</h2>
+        <ol class="setup-steps">
+          <li>Install dependencies once: <code>pip install -r backend/requirements.txt</code></li>
+          <li>Start the local engine using <code>start-backend.bat</code> or <code>./start-backend.sh</code>.</li>
+          <li>Paste any YouTube URL, pick Start &amp; End timestamps, and click <strong>Trim &amp; Download Clip</strong>.</li>
+        </ol>
+        <div class="diag-grid">
+          <div class="diag-item">
+            <span>Server</span>
+            <strong id="diagServer">—</strong>
+          </div>
+          <div class="diag-item">
+            <span>yt-dlp</span>
+            <strong id="diagYtDlp">—</strong>
+          </div>
+          <div class="diag-item">
+            <span>ffmpeg</span>
+            <strong id="diagFfmpeg">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <p class="privacy-note">100% local processing — videos are trimmed on your machine and never uploaded to third-party servers. Please respect YouTube's Terms of Service and copyright laws.</p>
+    </section>
+  </div>
+
+  <script src="lib/time.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

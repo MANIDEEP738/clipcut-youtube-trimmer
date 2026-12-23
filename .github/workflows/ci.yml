@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  backend-tests:
+    name: Backend Unit & HTTP Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run unittest suite
+        run: python backend/test_backend.py -v
+
+  extension-checks:
+    name: Extension JS & Manifest Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Syntax check JavaScript files
+        run: |
+          node --check extension/background.js
+          node --check extension/content.js
+          node --check extension/popup.js
+          node --check extension/lib/time.js
+      - name: Validate manifest.json and referenced assets
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const m = JSON.parse(fs.readFileSync('extension/manifest.json', 'utf8'));
+            const files = [
+              ...Object.values(m.icons),
+              m.action.default_popup,
+              ...Object.values(m.action.default_icon),
+              m.background.service_worker,
+              ...m.content_scripts.flatMap(c => c.js),
+            ];
+            const missing = files.filter(f => !fs.existsSync(path.join('extension', f)));
+            if (missing.length) { console.error('Missing files:', missing); process.exit(1); }
+            console.log('Manifest OK — verified', files.length, 'assets.');
+          "
+      - name: Verify shared timestamp & URL utilities
+        run: |
+          node -e "
+            require('./extension/lib/time.js');
+            const t = globalThis.ClipCutTime;
+            if (t.extractVideoId('https://youtu.be/dQw4w9WgXcQ?t=12') !== 'dQw4w9WgXcQ') throw new Error('extractVideoId failed');
+            if (t.parseTimestamp('01:02:10') !== 3730) throw new Error('parseTimestamp failed');
+            if (t.parseTimestamp('01:75') !== null) throw new Error('invalid timestamp accepted');
+            if (t.formatTimestamp(3730) !== '01:02:10') throw new Error('formatTimestamp failed');
+            if (t.formatTimestamp(85) !== '01:25') throw new Error('formatTimestamp MM:SS failed');
+            console.log('time.js checks OK');
+          "

@@ -1,0 +1,6 @@
+# Core YouTube downloader & metadata engine
+yt-dlp>=2024.10.0
+
+# Optional bundled ffmpeg fallback (so you don't have to install ffmpeg manually)
+# Remove this line if you already have ffmpeg installed on your system PATH.
+imageio-ffmpeg>=0.5.1
